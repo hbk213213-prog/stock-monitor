@@ -13,8 +13,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Ubuntu 26.04 runners no longer ship 3.9, so the floor is exercised on
+        # macOS only. Keep 3.9 in that matrix — the code must stay importable there
+        # (system python on older Macs), just not tested on the Linux runner.
         os: [ubuntu-latest, macos-latest]
-        python: ["3.9", "3.11", "3.12", "3.13"]
+        python: ["3.10", "3.12", "3.13"]
+        include:
+          - os: macos-latest
+            python: "3.9"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
