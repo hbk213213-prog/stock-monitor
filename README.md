@@ -29,7 +29,7 @@
 ### 方式一：作为 Hermes 插件（完整体验）
 
 ```bash
-git clone https://github.com/YOUR-NAME/stock-monitor.git
+git clone https://github.com/hbk213213-prog/stock-monitor.git
 cp -R stock-monitor ~/.hermes/plugins/
 hermes plugins validate ~/.hermes/plugins/stock-monitor
 hermes plugins enable stock-monitor
@@ -43,7 +43,7 @@ hermes plugins enable stock-monitor
 ### 方式二：独立运行（不装 Hermes）
 
 ```bash
-git clone https://github.com/YOUR-NAME/stock-monitor.git
+git clone https://github.com/hbk213213-prog/stock-monitor.git
 cd stock-monitor
 python3 -m stock_monitor quote 600519 hk00700 AAPL BTC fund:000001
 ```
