@@ -3,6 +3,7 @@
 > A股 / 港股 / 美股 / 场内ETF / 场外基金 / 加密 —— 一套代码，四种用法：**Hermes 工具、实时面板、定时巡检、MCP 服务**。
 > 零 API key，零依赖（纯标准库），行情、K线、持仓盈亏、价格提醒全都自带。
 
+[![CI](https://github.com/hbk213213-prog/stock-monitor/actions/workflows/ci.yml/badge.svg)](https://github.com/hbk213213-prog/stock-monitor/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Tests](https://img.shields.io/badge/tests-84%20offline-brightgreen)
