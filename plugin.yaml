@@ -1,0 +1,21 @@
+name: stock-monitor
+label: Stock Monitor
+version: 1.0.0
+description: >-
+  多市场行情监控：A股 / 港股 / 美股 / 场内ETF / 场外基金净值 / 加密。
+  持仓盈亏、自选关注、价格与涨跌幅提醒、可交互 HTML 面板、定时巡检，
+  并提供 MCP stdio 服务供其他 Agent 直接调用。数据源为公开免费接口，可插拔自建。
+author: Hermes
+kind: standalone
+license: MIT
+tags: [finance, stocks, funds, crypto, mcp, monitoring]
+requires_hermes: ">=0.19"
+provides_tools:
+  - stock_quote
+  - stock_kline
+  - stock_watchlist
+  - stock_portfolio
+  - stock_alerts
+  - stock_search
+  - stock_monitor_run
+  - stock_report

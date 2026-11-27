@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Local runtime state — never commit a user's positions or live snapshots
+state.json
+state.lock
+live.json
+live.pid
+live.log
+dashboard.html
+*.tmp
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
