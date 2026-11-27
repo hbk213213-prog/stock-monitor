@@ -57,6 +57,9 @@ TTL = {"intraday": 15.0, "day": 300.0, "week": 1800.0, "month": 3600.0}
 # how the feed got rate-limited in the first place.
 _MIN_GAP = 1.0                 # seconds between upstream kline calls
 FETCH_LIMIT = 320              # bars pulled per upstream fetch (cached, then sliced)
+# Fewer than this on an intraday timeframe means it is too coarse for the session so
+# far (13:10 on a 60-minute chart = 3 candles) and the chart reads as broken.
+_MIN_INTRADAY_BARS = 8
 _last_call = [0.0]
 _cooldown = {"until": 0.0, "strikes": 0}
 _gate = threading.Lock()       # serialises the throttle + cooldown bookkeeping
@@ -185,6 +188,20 @@ def _us_kline_code(sym: dict[str, str]) -> str | None:
     return code
 
 
+def _sane(bar: dict[str, Any]) -> bool:
+    """A real bar has strictly positive OHLC and a non-negative volume.
+
+    Forward-adjusted series can go negative for long dividend histories (Tencent's qfq
+    subtracts cumulative dividends: Moutai before 2016 lands at -197). Those are not
+    tradable prices — dropping them keeps the axis and the read-out honest.
+    """
+    try:
+        return (bar["open"] > 0 and bar["close"] > 0 and bar["high"] > 0 and bar["low"] > 0
+                and (bar.get("volume") or 0) >= 0)
+    except (KeyError, TypeError):
+        return False
+
+
 def _eastmoney_kline(sym: dict[str, str], period: str, limit: int, adjust: str) -> dict[str, Any] | None:
     """Fallback kline source (EastMoney). Returns None when it cannot help.
 
@@ -214,11 +231,13 @@ def _eastmoney_kline(sym: dict[str, str], period: str, limit: int, adjust: str) 
         if len(parts) < 6:
             continue
         try:
-            bars.append({"t": parts[0], "open": float(parts[1]), "close": float(parts[2]),
-                         "high": float(parts[3]), "low": float(parts[4]),
-                         "volume": float(parts[5])})
+            bar = {"t": parts[0], "open": float(parts[1]), "close": float(parts[2]),
+                   "high": float(parts[3]), "low": float(parts[4]),
+                   "volume": float(parts[5])}
         except ValueError:
             continue
+        if _sane(bar):
+            bars.append(bar)
     if not bars:
         return None
     _note_success()
@@ -284,12 +303,19 @@ def fetch_daily(raw: str, period: str = "day", limit: int = 120,
         bars = []
         for r in rows:
             try:
-                bars.append({
+                bar = {
                     "t": r[0], "open": float(r[1]), "close": float(r[2]),
                     "high": float(r[3]), "low": float(r[4]), "volume": float(r[5]),
-                })
+                }
             except (IndexError, TypeError, ValueError):
                 continue
+            # Forward adjustment subtracts dividends cumulatively. For stocks that have
+            # paid out more than their early share price (Moutai: 76 of 200 monthly bars
+            # before 2016), Tencent's qfq maths returns NEGATIVE prices. A negative price
+            # is not a real bar — drop it rather than draw an axis into the negatives and
+            # report "最低 -315".
+            if _sane(bar):
+                bars.append(bar)
         return {"symbol": raw, "name": node.get("qt", {}).get(code, [None, None])[1]
                 if isinstance(node.get("qt"), dict) else None,
                 "bars": bars, "period": period, "adjust": fq or "none", "error": None}
@@ -501,6 +527,18 @@ def get(raw: str, timeframe: str | None = "intraday", limit: int = 120,
         data = fetch_daily(raw, period=period, limit=limit, adjust=adjust)
     else:
         data = fetch_intraday(raw, minutes=step, limit=limit)
+        # Late in the session a coarse bucket has almost nothing in it: at 13:10 a
+        # 60-minute chart holds 3 candles, which looks like a broken chart. Fall back
+        # to a finer grain so the user still sees a shape, and say why.
+        bars = data.get("bars") or []
+        if 0 < len(bars) < _MIN_INTRADAY_BARS and step > 1:
+            finer = 5 if step >= 30 else 1
+            alt = fetch_intraday(raw, minutes=finer, limit=limit)
+            if len(alt.get("bars") or []) > len(bars):
+                alt["note"] = (f"{step}分钟当前只有{len(bars)}根（今日尚未走完），"
+                               f"已显示{finer}分钟")
+                alt.setdefault("prev_close", data.get("prev_close"))
+                data = alt
     data = _slice_bars(data, limit)
     bars = data.get("bars") or []
     data["ma"] = add_ma(bars) if bars else {}

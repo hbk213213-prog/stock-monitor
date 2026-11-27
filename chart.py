@@ -344,8 +344,12 @@ function klReadout(d, s, view){
   const scope = intraday ? '较昨收' : '本' + ({day:'日', week:'周', month:'月'}[d.period] || '根');
   let html = `<span class="${cls}">${arrow} ${scope}${pct!==null&&pct!==undefined?' '+(pct>0?'+':'')+Number(pct).toFixed(2)+'%':''}</span>`;
   html += ` <span class="flat">现价 ${fmtP(last.close)}</span>`;
+  if(d.note) html += ` <span class="flat" style="color:var(--accent)">· ${d.note}</span>`;
   if(!KL.expert){
-    html += ` <span class="flat">· 区间最高 ${fmtP(s.high)}，最低 ${fmtP(s.low)}，波动 ${s.amplitude_pct}%</span>`;
+    // Name the window: on a 10-year monthly chart "区间最低 6.93" next to a 1455 price
+    // is the 2016 forward-adjusted value, not anything comparable. Say which range.
+    const span = (d.bars && d.bars.length) ? `${d.bars[0].t.slice(0,7)}起` : '区间';
+    html += ` <span class="flat">· ${span}最高 ${fmtP(s.high)}，最低 ${fmtP(s.low)}</span>`;
   } else {
     html += ` <span class="flat">· 开 ${fmtP(last.open)} 高 ${fmtP(last.high)} 低 ${fmtP(last.low)} 收 ${fmtP(last.close)}</span>`;
     const ma = d.ma || {};

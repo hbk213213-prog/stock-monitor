@@ -699,8 +699,13 @@ def _cli_dispatch(args) -> int:
         print(f'{args.symbol}  {args.tf}  共 {len(bars)} 根  ({bars[0]["t"]} → {bars[-1]["t"]})')
         print(f'  最新 开{bars[-1]["open"]} 高{bars[-1]["high"]} 低{bars[-1]["low"]} 收{bars[-1]["close"]}')
         if s:
-            print(f'  {s.get("base_label")}涨跌 {s.get("change_pct")}%  振幅 {s.get("amplitude_pct")}%  '
-                  f'区间 高{s.get("high")} 低{s.get("low")}')
+            # "区间涨跌 5076%" across a 10-year monthly window is arithmetically right and
+            # practically meaningless — name the window so the number is read correctly.
+            span = bars[0]["t"][:7] if s.get("base_label") == "区间内" else ""
+            head = f"{span}起" if span else s.get("base_label", "")
+            print(f'  {head}涨跌 {s.get("change_pct")}%  区间 高{s.get("high")} 低{s.get("low")}')
+            if s.get("last_change_pct") is not None:
+                print(f'  本根涨跌 {s.get("last_change_pct")}%')
         ma = data.get("ma") or {}
         print("  " + "  ".join(f'MA{k[2:]}={v[-1]}' for k, v in ma.items() if v and v[-1]))
         return 0

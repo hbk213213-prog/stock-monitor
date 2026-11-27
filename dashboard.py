@@ -268,30 +268,48 @@ function runSearch(q){
     return;
   }
   const seq = ++searchSeq;
-  fetch('/api/search?q=' + encodeURIComponent(q))
-    .then(r => r.json())
-    .then(d => {
-      if(seq !== searchSeq) return;          // a newer keystroke already fired
-      const rows = (d.results || []);
-      const known = new Set([...(DATA.portfolio||[]), ...(DATA.watchlist||[])].map(r => r.symbol));
-      panel.style.display = 'block';
-      if(!rows.length){
-        panel.innerHTML = '<div class="search-hint">没有匹配的标的</div>';
-        return;
-      }
-      panel.innerHTML = rows.map(r => `
-        <div class="search-row">
-          <span class="sym">${r.symbol}</span>
-          <span class="nm">${r.name || ''}</span>
-          <span class="tp">${r.type || ''}</span>
-          <button data-act="chart" data-sym="${r.symbol}">看K线</button>
-          <button data-act="watch" data-sym="${r.symbol}" class="${known.has(r.symbol)?'':'primary'}">
-            ${known.has(r.symbol) ? '已在自选' : '加自选'}</button>
-        </div>`).join('');
-      panel.querySelectorAll('button[data-act]').forEach(b => b.onclick = () => searchAction(b));
+  // Clear immediately. Leaving the previous query's rows on screen while the new
+  // request is in flight makes them look like matches for the new text.
+  panel.style.display = 'block';
+  panel.innerHTML = '<div class="search-hint">搜索中…</div>';
+  // The upstream suggest API routinely takes 2-3s; abort rather than spin forever.
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 9000);
+  fetch('/api/search?q=' + encodeURIComponent(q), {cache: 'no-store', signal: ctl.signal})
+    .then(r => {
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
     })
-    .catch(() => { panel.style.display = 'block';
-      panel.innerHTML = '<div class="search-hint">搜索失败，稍后再试</div>'; });
+    .then(d => {
+      clearTimeout(timer);
+      if(seq !== searchSeq) return;          // a newer keystroke already fired
+      drawResults(d.results || []);
+    })
+    .catch(err => {
+      clearTimeout(timer);
+      if(seq !== searchSeq) return;
+      panel.innerHTML = '<div class="search-hint">搜索超时，请重试或换个关键词</div>';
+    });
+}
+
+function drawResults(rows){
+  const panel = document.getElementById('search-panel');
+  panel.style.display = 'block';
+  if(!rows.length){
+    panel.innerHTML = '<div class="search-hint">没有匹配的标的</div>';
+    return;
+  }
+  const known = new Set([...(DATA.portfolio||[]), ...(DATA.watchlist||[])].map(r => r.symbol));
+  panel.innerHTML = rows.map(r => `
+    <div class="search-row">
+      <span class="sym">${r.symbol}</span>
+      <span class="nm">${r.name || ''}</span>
+      <span class="tp">${r.type || ''}</span>
+      <button data-act="chart" data-sym="${r.symbol}">看K线</button>
+      <button data-act="watch" data-sym="${r.symbol}" class="${known.has(r.symbol)?'':'primary'}">
+        ${known.has(r.symbol) ? '已在自选' : '加自选'}</button>
+    </div>`).join('');
+  panel.querySelectorAll('button[data-act]').forEach(b => b.onclick = () => searchAction(b));
 }
 
 function searchAction(btn){

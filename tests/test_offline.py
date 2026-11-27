@@ -677,6 +677,58 @@ class FreshnessTests(unittest.TestCase):
 class KlineTests(unittest.TestCase):
     """K-line parsing and indicator maths — no network."""
 
+    def test_negative_qfq_prices_are_dropped(self):
+        """Forward adjustment can go negative; those bars must never reach the chart.
+
+        Tencent's qfq subtracts cumulative dividends, so Moutai's 2010 monthly bars come
+        back as -197. A negative price is not tradable, and rendering one produced
+        "区间最高 2386，最低 -315.83，波动 -859.52%".
+        """
+        from stock_monitor import klines
+        self.assertFalse(klines._sane({"open": -197.2, "close": -219.6,
+                                       "high": -195.9, "low": -220.5, "volume": 1.0}))
+        self.assertFalse(klines._sane({"open": 0.0, "close": 1.0,
+                                       "high": 1.0, "low": 0.0, "volume": 1.0}))
+        self.assertTrue(klines._sane({"open": 1180.1, "close": 1350.6,
+                                      "high": 1362.0, "low": 1166.33, "volume": 1.0}))
+
+    def test_coarse_interval_falls_back_when_session_is_young(self):
+        """3 candles on 60m at 13:10 must fall back to a finer grain, with a note."""
+        from stock_monitor import klines
+        real = klines.fetch_intraday
+
+        def fake(raw, minutes=1, limit=0):
+            n = {60: 3, 30: 5, 5: 27, 1: 130}[minutes]
+            return {"symbol": raw, "bars": [{"t": f"2026-11-27 10:{i:02d}", "open": 1.0,
+                                             "high": 1.1, "low": 0.9, "close": 1.0,
+                                             "volume": 1.0} for i in range(n)],
+                    "prev_close": 1.0, "error": None}
+        klines.fetch_intraday = fake
+        try:
+            d = klines.get("600519", timeframe="60m", limit=160)
+            self.assertEqual(len(d["bars"]), 27)
+            self.assertIn("60分钟", d["note"])
+            self.assertIn("5分钟", d["note"])
+        finally:
+            klines.fetch_intraday = real
+
+    def test_enough_bars_are_left_alone(self):
+        """No note when the timeframe already has a usable number of candles."""
+        from stock_monitor import klines
+        real = klines.fetch_intraday
+
+        def fake(raw, minutes=1, limit=0):
+            return {"symbol": raw, "bars": [{"t": f"2026-11-27 10:{i:02d}", "open": 1.0,
+                                             "high": 1.1, "low": 0.9, "close": 1.0,
+                                             "volume": 1.0} for i in range(20)],
+                    "prev_close": 1.0, "error": None}
+        klines.fetch_intraday = fake
+        try:
+            d = klines.get("600519", timeframe="15m", limit=160)
+            self.assertIsNone(d.get("note"))
+        finally:
+            klines.fetch_intraday = real
+
     def test_timeframe_parsing(self):
         from stock_monitor import klines
         self.assertEqual(klines.parse_timeframe("5m"), ("intra", 5))
